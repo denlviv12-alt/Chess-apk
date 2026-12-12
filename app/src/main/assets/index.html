@@ -3,21 +3,22 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Chess Analyzer</title>
+<title>Chess Review Analyzer</title>
 <style>
-  body { font-family: sans-serif; background: #161512; color: #eee; margin: 0; padding: 16px; text-align: center; }
-  .board { display: grid; grid-template-columns: repeat(8, 1fr); width: 92vw; max-width: 400px; height: 92vw; max-height: 400px; margin: 16px auto; border: 2px solid #444; }
+  body { font-family: sans-serif; background: #161512; color: #eee; margin: 0; padding: 14px; text-align: center; }
+  .board { display: grid; grid-template-columns: repeat(8, 1fr); width: 92vw; max-width: 400px; height: 92vw; max-height: 400px; margin: 12px auto; border: 2px solid #444; }
   .sq { display: flex; align-items: center; justify-content: center; font-size: 7vw; user-select: none; }
   .light { background: #f0d9b5; color: #111; }
   .dark { background: #b58863; color: #111; }
   .sel { outline: 3px solid #2b8a3e; }
-  select, button, input { padding: 8px 12px; margin: 4px; border-radius: 6px; border: none; font-size: 14px; }
+  select, button { padding: 8px 12px; margin: 4px; border-radius: 6px; border: none; font-size: 14px; }
   button { background: #629924; color: #fff; font-weight: bold; }
-  #log { background: #222; padding: 10px; border-radius: 8px; max-width: 400px; margin: 12px auto; text-align: left; font-size: 13px; }
+  #stats { max-width: 400px; margin: 8px auto; font-size: 14px; color: #b5e48c; }
+  #log { background: #222; padding: 10px; border-radius: 8px; max-width: 400px; margin: 10px auto; text-align: left; font-size: 13px; max-height: 220px; overflow-y: auto; }
 </style>
 </head>
 <body>
-  <h2>Chess Analyzer</h2>
+  <h2>Chess Review</h2>
   <div>
     <select id="depth">
       <option value="12">Швидкий (12)</option>
@@ -28,8 +29,9 @@
     <button onclick="resetBoard()">Нова партія</button>
   </div>
   <div id="board" class="board"></div>
-  <div id="status">Хід білих</div>
-  <div id="log">Оберіть фігуру та зробіть хід для оцінки позиції.</div>
+  <div id="status">Хід: Білі</div>
+  <div id="stats">Точність Білих: 100.0% | Точність Чорних: 100.0%</div>
+  <div id="log">Зроби хід, щоб побачити оцінку та точність.</div>
 
 <script>
 const startPos = [
@@ -45,34 +47,74 @@ const startPos = [
 let grid = startPos.map(r => [...r]);
 let turn = 'w';
 let selected = null;
+let wAccs = [];
+let bAccs = [];
 
 const weights = {'♙':1,'♟':1,'♘':3,'♞':3,'♗':3,'♝':3,'♖':5,'♜':5,'♕':9,'♛':9,'♔':0,'♚':0};
 
-function evalMaterial() {
+function cpToWin(cp) {
+  return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1);
+}
+
+function evalCp() {
   let score = 0;
   for (let r = 0; r < 8; r++) {
     for (let c = 0; c < 8; c++) {
       const p = grid[r][c];
       if (!p) continue;
-      if ('♙♘♗♖♕♔'.includes(p)) score += weights[p];
-      else score -= weights[p];
+      const val = (weights[p] || 0) * 100;
+      score += '♙♘♗♖♕♔'.includes(p) ? val : -val;
     }
   }
   return score;
 }
 
-function classifyDiff(diff) {
-  if (diff >= -0.15) return "Найкращий хід";
-  if (diff >= -0.45) return "Чудовий хід";
-  if (diff >= -0.9) return "Хороший хід";
-  if (diff >= -1.8) return "Неточність";
-  if (diff >= -3.5) return "Помилка";
-  return "Грубий зевок";
+function calcAccuracy(winBefore, winAfter) {
+  const diff = Math.max(0, winBefore - winAfter);
+  const acc = 103.1668 * Math.exp(-0.04354 * diff) - 3.1669;
+  return Math.max(0, Math.min(100, acc));
+}
+
+function classifyMove(winBefore, winAfter, isSacrifice) {
+  const loss = winBefore - winAfter;
+  if (isSacrifice && winAfter >= 55) return "!! Блискучий";
+  if (loss <= 1.5) return "★ Найкращий";
+  if (loss <= 4.0) return "✓ Відмінний";
+  if (loss <= 8.0) return "○ Хороший";
+  if (loss <= 15.0) return "?! Неточність";
+  if (loss <= 28.0) return "? Помилка";
+  return "?? Зевок";
 }
 
 function isOwnPiece(p) {
   if (!p) return false;
   return turn === 'w' ? '♙♘♗♖♕♔'.includes(p) : '♟♞♝♜♛♚'.includes(p);
+}
+
+function isEnemyPiece(p) {
+  if (!p) return false;
+  return turn === 'w' ? '♟♞♝♜♛♚'.includes(p) : '♙♘♗♖♕♔'.includes(p);
+}
+
+function isAttackedByEnemy(r, c, movingSide) {
+  for (let rr = 0; rr < 8; rr++) {
+    for (let cc = 0; cc < 8; cc++) {
+      const p = grid[rr][cc];
+      if (!p) continue;
+      const pSide = '♙♘♗♖♕♔'.includes(p) ? 'w' : 'b';
+      if (pSide === movingSide) continue;
+      if (p === '♟' && rr + 1 === r && Math.abs(cc - c) === 1) return true;
+      if (p === '♙' && rr - 1 === r && Math.abs(cc - c) === 1) return true;
+      if (Math.abs(rr - r) <= 1 && Math.abs(cc - c) <= 1) return true;
+    }
+  }
+  return false;
+}
+
+function updateStats() {
+  const wAvg = wAccs.length ? (wAccs.reduce((a,b)=>a+b,0)/wAccs.length).toFixed(1) : "100.0";
+  const bAvg = bAccs.length ? (bAccs.reduce((a,b)=>a+b,0)/bAccs.length).toFixed(1) : "100.0";
+  document.getElementById('stats').textContent = `Точність Білих: ${wAvg}% | Точність Чорних: ${bAvg}%`;
 }
 
 function render() {
@@ -98,17 +140,30 @@ function onSquareClick(r, c) {
     if (sr === r && sc === c) { selected = null; render(); return; }
     if (isOwnPiece(p)) { selected = [r, c]; render(); return; }
 
-    const before = evalMaterial();
+    const cpBefore = evalCp();
+    const winBefore = cpToWin(turn === 'w' ? cpBefore : -cpBefore);
+
     const moving = grid[sr][sc];
+    const wasCapture = isEnemyPiece(p);
     grid[r][c] = moving;
     grid[sr][sc] = '';
-    const after = evalMaterial();
 
-    const diff = turn === 'w' ? (after - before) : (before - after);
-    const verdict = classifyDiff(diff);
+    const cpAfter = evalCp();
+    const winAfter = cpToWin(turn === 'w' ? cpAfter : -cpAfter);
+
+    const isMinorOrMajor = ['♘','♞','♗','♝','♖','♜','♕','♛'].includes(moving);
+    const isSacrifice = isMinorOrMajor && !wasCapture && isAttackedByEnemy(r, c, turn);
+
+    const verdict = classifyMove(winBefore, winAfter, isSacrifice);
+    const acc = calcAccuracy(winBefore, winAfter);
+
+    if (turn === 'w') wAccs.push(acc);
+    else bAccs.push(acc);
+    updateStats();
+
     const depth = document.getElementById('depth').value;
     const log = document.getElementById('log');
-    log.innerHTML = `<div><b>${moving}</b> (${String.fromCharCode(97+sc)}${8-sr} -> ${String.fromCharCode(97+c)}${8-r}) [глибина ${depth}]: <b>${verdict}</b></div>` + log.innerHTML;
+    log.innerHTML = `<div><b>${moving}</b> (${String.fromCharCode(97+sc)}${8-sr}->${String.fromCharCode(97+c)}${8-r}) [${depth}]: <b>${verdict}</b> (${acc.toFixed(1)}%)</div>` + log.innerHTML;
 
     turn = turn === 'w' ? 'b' : 'w';
     selected = null;
@@ -123,6 +178,9 @@ function resetBoard() {
   grid = startPos.map(r => [...r]);
   turn = 'w';
   selected = null;
+  wAccs = [];
+  bAccs = [];
+  updateStats();
   document.getElementById('log').innerHTML = 'Нову партію розпочато.';
   render();
 }
