@@ -3,189 +3,337 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Chess Review Analyzer</title>
+<title>Chess Review Pro</title>
 <style>
-  body { font-family: sans-serif; background: #161512; color: #eee; margin: 0; padding: 14px; text-align: center; }
-  .board { display: grid; grid-template-columns: repeat(8, 1fr); width: 92vw; max-width: 400px; height: 92vw; max-height: 400px; margin: 12px auto; border: 2px solid #444; }
-  .sq { display: flex; align-items: center; justify-content: center; font-size: 7vw; user-select: none; }
-  .light { background: #f0d9b5; color: #111; }
-  .dark { background: #b58863; color: #111; }
-  .sel { outline: 3px solid #2b8a3e; }
-  select, button { padding: 8px 12px; margin: 4px; border-radius: 6px; border: none; font-size: 14px; }
-  button { background: #629924; color: #fff; font-weight: bold; }
-  #stats { max-width: 400px; margin: 8px auto; font-size: 14px; color: #b5e48c; }
-  #log { background: #222; padding: 10px; border-radius: 8px; max-width: 400px; margin: 10px auto; text-align: left; font-size: 13px; max-height: 220px; overflow-y: auto; }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, sans-serif; background: #141310; color: #f1f1f1; margin: 0; padding: 12px; }
+  .wrap { max-width: 460px; margin: 0 auto; }
+  h2 { margin: 4px 0 10px; text-align: center; font-size: 20px; }
+  .card { background: #1f1d19; border: 1px solid #322f29; border-radius: 12px; padding: 10px; margin-bottom: 10px; }
+  .row { display: flex; gap: 6px; margin-bottom: 6px; flex-wrap: wrap; }
+  .row:last-child { margin-bottom: 0; }
+  input, select, button { border-radius: 8px; border: 1px solid #3b372f; padding: 9px 10px; font-size: 14px; background: #2a2722; color: #fff; }
+  input { flex: 1; min-width: 130px; }
+  button { background: #629924; border-color: #629924; font-weight: 700; cursor: pointer; }
+  button.sec { background: #34302a; border-color: #4a453c; font-weight: 600; }
+  .board { display: grid; grid-template-columns: repeat(8, 1fr); width: 100%; aspect-ratio: 1 / 1; border: 2px solid #4a453c; border-radius: 8px; overflow: hidden; }
+  .sq { display: flex; align-items: center; justify-content: center; font-size: clamp(24px, 7.5vw, 42px); user-select: none; }
+  .light { background: #f0d9b5; color: #151515; }
+  .dark { background: #b58863; color: #151515; }
+  .last-move { box-shadow: inset 0 0 0 3px rgba(246, 246, 105, 0.85); }
+  .sel { box-shadow: inset 0 0 0 3px #2b8a3e; }
+  .stats { display: flex; justify-content: space-between; font-size: 13px; font-weight: 700; color: #b5e48c; margin: 8px 2px; }
+  .games-list { max-height: 150px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+  .game-item { background: #282520; border: 1px solid #3a352d; border-radius: 8px; padding: 8px; font-size: 12px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .game-item button { padding: 6px 9px; font-size: 12px; }
+  #log { background: #191815; border-radius: 8px; padding: 8px; max-height: 180px; overflow-y: auto; font-size: 12.5px; line-height: 1.45; }
+  .move-line { padding: 3px 0; border-bottom: 1px solid #26231e; }
+  .muted { color: #a8a296; font-size: 12px; }
 </style>
 </head>
 <body>
-  <h2>Chess Review</h2>
-  <div>
-    <select id="depth">
-      <option value="12">Швидкий (12)</option>
-      <option value="16" selected>Стандартний (16)</option>
-      <option value="20">Сильний (20)</option>
-      <option value="24">Надсильний (24)</option>
-    </select>
-    <button onclick="resetBoard()">Нова партія</button>
+<div class="wrap">
+  <h2>Chess Review Pro</h2>
+  <div class="card">
+    <div class="row">
+      <input id="ccUser" type="text" placeholder="Нік на Chess.com">
+      <input id="ccMonth" type="month">
+      <button onclick="searchChessCom()">Знайти</button>
+    </div>
+    <div id="ccStatus" class="muted">Введи нікнейм на Chess.com для пошуку партій.</div>
+    <div id="gamesList" class="games-list"></div>
   </div>
-  <div id="board" class="board"></div>
-  <div id="status">Хід: Білі</div>
-  <div id="stats">Точність Білих: 100.0% | Точність Чорних: 100.0%</div>
-  <div id="log">Зроби хід, щоб побачити оцінку та точність.</div>
-
+  <div class="card">
+    <div class="row">
+      <select id="preset">
+        <option value="fast">Швидкий (1)</option>
+        <option value="std" selected>Стандартний (2)</option>
+        <option value="strong">Сильний (3)</option>
+      </select>
+      <button class="sec" onclick="flipBoard()">Перевернути</button>
+      <button class="sec" onclick="newGame()">Нова</button>
+    </div>
+    <div id="board" class="board"></div>
+    <div class="stats">
+      <span id="wAcc">Білі: 100.0%</span>
+      <span id="turnLabel">Хід: Білі</span>
+      <span id="bAcc">Чорні: 100.0%</span>
+    </div>
+    <div class="row">
+      <button class="sec" style="flex:1" onclick="stepMove(-1)">◀ Назад</button>
+      <button class="sec" style="flex:1" onclick="stepMove(1)">Вперед ▶</button>
+      <button style="flex:1.2" onclick="analyzeCurrentGame()">Аналіз</button>
+    </div>
+  </div>
+  <div class="card"><div id="log">Зроби хід або завантаж партію з Chess.com.</div></div>
+</div>
 <script>
-const startPos = [
-  ['♜','♞','♝','♛','♚','♝','♞','♜'],
-  ['♟','♟','♟','♟','♟','♟','♟','♟'],
-  ['','','','','','','',''],
-  ['','','','','','','',''],
-  ['','','','','','','',''],
-  ['','','','','','','',''],
-  ['♙','♙','♙','♙','♙','♙','♙','♙'],
-  ['♖','♘','♗','♕','♔','♗','♘','♖']
+const VAL = { p:100, n:320, b:330, r:500, q:900, k:0 };
+const GLYPH = { wK:'♔',wQ:'♕',wR:'♖',wB:'♗',wN:'♘',wP:'♙',bK:'♚',bQ:'♛',bR:'♜',bB:'♝',bN:'♞',bP:'♟' };
+const initB = () => [
+  ['bR','bN','bB','bQ','bK','bB','bN','bR'],
+  ['bP','bP','bP','bP','bP','bP','bP','bP'],
+  [null,null,null,null,null,null,null,null],
+  [null,null,null,null,null,null,null,null],
+  [null,null,null,null,null,null,null,null],
+  [null,null,null,null,null,null,null,null],
+  ['wP','wP','wP','wP','wP','wP','wP','wP'],
+  ['wR','wN','wB','wQ','wK','wB','wN','wR']
 ];
-let grid = startPos.map(r => [...r]);
-let turn = 'w';
-let selected = null;
-let wAccs = [];
-let bAccs = [];
+const col = p => p ? p[0] : null;
+const typ = p => p ? p[1].toLowerCase() : null;
+const opp = c => c === 'w' ? 'b' : 'w';
+const ok = (r,c) => r>=0 && r<8 && c>=0 && c<8;
+const cloneS = s => ({ board: s.board.map(r=>r.slice()), turn: s.turn, castling: {...s.castling}, ep: s.ep ? [...s.ep] : null, lastMove: s.lastMove ? {...s.lastMove} : null });
 
-const weights = {'♙':1,'♟':1,'♘':3,'♞':3,'♗':3,'♝':3,'♖':5,'♜':5,'♕':9,'♛':9,'♔':0,'♚':0};
+let state = { board: initB(), turn: 'w', castling: {wK:true,wQ:true,bK:true,bQ:true}, ep: null, lastMove: null };
+let history = [{ state: cloneS(state), label: 'Початок', verdict: null, acc: null, side: null }];
+let viewIdx = 0, selected = null, flipped = false, loadedGames = [];
 
-function cpToWin(cp) {
-  return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1);
-}
-
-function evalCp() {
-  let score = 0;
-  for (let r = 0; r < 8; r++) {
-    for (let c = 0; c < 8; c++) {
-      const p = grid[r][c];
-      if (!p) continue;
-      const val = (weights[p] || 0) * 100;
-      score += '♙♘♗♖♕♔'.includes(p) ? val : -val;
-    }
+function attacked(b, r, c, by) {
+  const dir = by === 'w' ? 1 : -1;
+  for (const dc of [-1,1]) if (ok(r+dir,c+dc) && b[r+dir][c+dc] === by+'P') return true;
+  for (const [dr,dc] of [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]]) if (ok(r+dr,c+dc) && b[r+dr][c+dc] === by+'N') return true;
+  for (let dr=-1;dr<=1;dr++) for (let dc=-1;dc<=1;dc++) if ((dr||dc) && ok(r+dr,c+dc) && b[r+dr][c+dc] === by+'K') return true;
+  for (const [dr,dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+    let nr=r+dr, nc=c+dc;
+    while (ok(nr,nc)) { const p=b[nr][nc]; if (p){ if (col(p)===by && (typ(p)==='r'||typ(p)==='q')) return true; break; } nr+=dr; nc+=dc; }
   }
-  return score;
-}
-
-function calcAccuracy(winBefore, winAfter) {
-  const diff = Math.max(0, winBefore - winAfter);
-  const acc = 103.1668 * Math.exp(-0.04354 * diff) - 3.1669;
-  return Math.max(0, Math.min(100, acc));
-}
-
-function classifyMove(winBefore, winAfter, isSacrifice) {
-  const loss = winBefore - winAfter;
-  if (isSacrifice && winAfter >= 55) return "!! Блискучий";
-  if (loss <= 1.5) return "★ Найкращий";
-  if (loss <= 4.0) return "✓ Відмінний";
-  if (loss <= 8.0) return "○ Хороший";
-  if (loss <= 15.0) return "?! Неточність";
-  if (loss <= 28.0) return "? Помилка";
-  return "?? Зевок";
-}
-
-function isOwnPiece(p) {
-  if (!p) return false;
-  return turn === 'w' ? '♙♘♗♖♕♔'.includes(p) : '♟♞♝♜♛♚'.includes(p);
-}
-
-function isEnemyPiece(p) {
-  if (!p) return false;
-  return turn === 'w' ? '♟♞♝♜♛♚'.includes(p) : '♙♘♗♖♕♔'.includes(p);
-}
-
-function isAttackedByEnemy(r, c, movingSide) {
-  for (let rr = 0; rr < 8; rr++) {
-    for (let cc = 0; cc < 8; cc++) {
-      const p = grid[rr][cc];
-      if (!p) continue;
-      const pSide = '♙♘♗♖♕♔'.includes(p) ? 'w' : 'b';
-      if (pSide === movingSide) continue;
-      if (p === '♟' && rr + 1 === r && Math.abs(cc - c) === 1) return true;
-      if (p === '♙' && rr - 1 === r && Math.abs(cc - c) === 1) return true;
-      if (Math.abs(rr - r) <= 1 && Math.abs(cc - c) <= 1) return true;
-    }
+  for (const [dr,dc] of [[-1,-1],[-1,1],[1,-1],[1,1]]) {
+    let nr=r+dr, nc=c+dc;
+    while (ok(nr,nc)) { const p=b[nr][nc]; if (p){ if (col(p)===by && (typ(p)==='b'||typ(p)==='q')) return true; break; } nr+=dr; nc+=dc; }
   }
   return false;
 }
 
-function updateStats() {
-  const wAvg = wAccs.length ? (wAccs.reduce((a,b)=>a+b,0)/wAccs.length).toFixed(1) : "100.0";
-  const bAvg = bAccs.length ? (bAccs.reduce((a,b)=>a+b,0)/bAccs.length).toFixed(1) : "100.0";
-  document.getElementById('stats').textContent = `Точність Білих: ${wAvg}% | Точність Чорних: ${bAvg}%`;
+function inCheck(s, side) {
+  for (let r=0;r<8;r++) for (let c=0;c<8;c++) if (s.board[r][c] === side+'K') return attacked(s.board,r,c,opp(side));
+  return false;
 }
 
-function render() {
-  const el = document.getElementById('board');
-  el.innerHTML = '';
-  for (let r = 0; r < 8; r++) {
-    for (let c = 0; c < 8; c++) {
-      const sq = document.createElement('div');
-      sq.className = 'sq ' + ((r + c) % 2 === 0 ? 'light' : 'dark');
-      if (selected && selected[0] === r && selected[1] === c) sq.classList.add('sel');
-      sq.textContent = grid[r][c];
-      sq.onclick = () => onSquareClick(r, c);
-      el.appendChild(sq);
+function pseudoMoves(s, side) {
+  const res = [], dir = side==='w'?-1:1, sr = side==='w'?6:1, prRow = side==='w'?0:7;
+  for (let r=0;r<8;r++) for (let c=0;c<8;c++) {
+    const p = s.board[r][c]; if (!p || col(p)!==side) continue; const t = typ(p);
+    if (t==='p') {
+      const nr=r+dir;
+      if (ok(nr,c) && !s.board[nr][c]) {
+        if (nr===prRow) ['q','r','b','n'].forEach(pr=>res.push({fr:r,fc:c,tr:nr,tc:c,promo:pr}));
+        else { res.push({fr:r,fc:c,tr:nr,tc:c}); if (r===sr && !s.board[r+2*dir][c]) res.push({fr:r,fc:c,tr:r+2*dir,tc:c,epSet:[r+dir,c]}); }
+      }
+      for (const dc of [-1,1]) {
+        const nc=c+dc; if (!ok(nr,nc)) continue;
+        const tg=s.board[nr][nc];
+        if (tg && col(tg)!==side) {
+          if (nr===prRow) ['q','r','b','n'].forEach(pr=>res.push({fr:r,fc:c,tr:nr,tc:nc,promo:pr}));
+          else res.push({fr:r,fc:c,tr:nr,tc:nc});
+        } else if (s.ep && s.ep[0]===nr && s.ep[1]===nc) res.push({fr:r,fc:c,tr:nr,tc:nc,isEp:true});
+      }
+    } else if (t==='n') {
+      for (const [dr,dc] of [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]]) {
+        const nr=r+dr,nc=c+dc; if (ok(nr,nc) && col(s.board[nr][nc])!==side) res.push({fr:r,fc:c,tr:nr,tc:nc});
+      }
+    } else if (t==='b'||t==='r'||t==='q') {
+      const ds = [];
+      if (t==='b'||t==='q') ds.push([-1,-1],[-1,1],[1,-1],[1,1]);
+      if (t==='r'||t==='q') ds.push([-1,0],[1,0],[0,-1],[0,1]);
+      for (const [dr,dc] of ds) {
+        let nr=r+dr,nc=c+dc;
+        while (ok(nr,nc)) { const tg=s.board[nr][nc]; if (!tg) res.push({fr:r,fc:c,tr:nr,tc:nc}); else { if (col(tg)!==side) res.push({fr:r,fc:c,tr:nr,tc:nc}); break; } nr+=dr; nc+=dc; }
+      }
+    } else if (t==='k') {
+      for (let dr=-1;dr<=1;dr++) for (let dc=-1;dc<=1;dc++) if (dr||dc) { const nr=r+dr,nc=c+dc; if (ok(nr,nc) && col(s.board[nr][nc])!==side) res.push({fr:r,fc:c,tr:nr,tc:nc}); }
+      const br = side==='w'?7:0;
+      if (r===br && c===4 && !inCheck(s,side)) {
+        if (s.castling[side+'K'] && !s.board[br][5] && !s.board[br][6] && s.board[br][7]===side+'R' && !attacked(s.board,br,5,opp(side)) && !attacked(s.board,br,6,opp(side))) res.push({fr:br,fc:4,tr:br,tc:6,castle:'K'});
+        if (s.castling[side+'Q'] && !s.board[br][3] && !s.board[br][2] && !s.board[br][1] && s.board[br][0]===side+'R' && !attacked(s.board,br,3,opp(side)) && !attacked(s.board,br,2,opp(side))) res.push({fr:br,fc:4,tr:br,tc:2,castle:'Q'});
+      }
     }
   }
-  document.getElementById('status').textContent = 'Хід: ' + (turn === 'w' ? 'Білі' : 'Чорні');
+  return res;
 }
 
-function onSquareClick(r, c) {
-  const p = grid[r][c];
-  if (selected) {
-    const [sr, sc] = selected;
-    if (sr === r && sc === c) { selected = null; render(); return; }
-    if (isOwnPiece(p)) { selected = [r, c]; render(); return; }
-
-    const cpBefore = evalCp();
-    const winBefore = cpToWin(turn === 'w' ? cpBefore : -cpBefore);
-
-    const moving = grid[sr][sc];
-    const wasCapture = isEnemyPiece(p);
-    grid[r][c] = moving;
-    grid[sr][sc] = '';
-
-    const cpAfter = evalCp();
-    const winAfter = cpToWin(turn === 'w' ? cpAfter : -cpAfter);
-
-    const isMinorOrMajor = ['♘','♞','♗','♝','♖','♜','♕','♛'].includes(moving);
-    const isSacrifice = isMinorOrMajor && !wasCapture && isAttackedByEnemy(r, c, turn);
-
-    const verdict = classifyMove(winBefore, winAfter, isSacrifice);
-    const acc = calcAccuracy(winBefore, winAfter);
-
-    if (turn === 'w') wAccs.push(acc);
-    else bAccs.push(acc);
-    updateStats();
-
-    const depth = document.getElementById('depth').value;
-    const log = document.getElementById('log');
-    log.innerHTML = `<div><b>${moving}</b> (${String.fromCharCode(97+sc)}${8-sr}->${String.fromCharCode(97+c)}${8-r}) [${depth}]: <b>${verdict}</b> (${acc.toFixed(1)}%)</div>` + log.innerHTML;
-
-    turn = turn === 'w' ? 'b' : 'w';
-    selected = null;
-    render();
-  } else if (isOwnPiece(p)) {
-    selected = [r, c];
-    render();
+function applyM(s, m) {
+  const ns = cloneS(s), side = s.turn, p = ns.board[m.fr][m.fc], cap = ns.board[m.tr][m.tc];
+  ns.board[m.tr][m.tc] = p; ns.board[m.fr][m.fc] = null; ns.ep = null;
+  if (m.isEp) ns.board[m.fr][m.tc] = null;
+  if (m.epSet) ns.ep = m.epSet;
+  if (m.promo) ns.board[m.tr][m.tc] = side + m.promo.toUpperCase();
+  if (m.castle) {
+    const r = side==='w'?7:0;
+    if (m.castle==='K') { ns.board[r][5]=ns.board[r][7]; ns.board[r][7]=null; }
+    else { ns.board[r][3]=ns.board[r][0]; ns.board[r][0]=null; }
   }
+  if (typ(p)==='k') { ns.castling[side+'K']=false; ns.castling[side+'Q']=false; }
+  if ((m.fr===7&&m.fc===0)||(m.tr===7&&m.tc===0)) ns.castling.wQ=false;
+  if ((m.fr===7&&m.fc===7)||(m.tr===7&&m.tc===7)) ns.castling.wK=false;
+  if ((m.fr===0&&m.fc===0)||(m.tr===0&&m.tc===0)) ns.castling.bQ=false;
+  if ((m.fr===0&&m.fc===7)||(m.tr===0&&m.tc===7)) ns.castling.bK=false;
+  ns.lastMove = { fr:m.fr, fc:m.fc, tr:m.tr, tc:m.tc, piece:p, captured:Boolean(cap||m.isEp) };
+  ns.turn = opp(side);
+  return ns;
 }
 
-function resetBoard() {
-  grid = startPos.map(r => [...r]);
-  turn = 'w';
-  selected = null;
-  wAccs = [];
-  bAccs = [];
-  updateStats();
-  document.getElementById('log').innerHTML = 'Нову партію розпочато.';
-  render();
+const legals = s => pseudoMoves(s, s.turn).filter(m => !inCheck(applyM(s, m), s.turn));
+const evalB = s => {
+  let sc=0;
+  for (let r=0;r<8;r++) for (let c=0;c<8;c++) { const p=s.board[r][c]; if (!p) continue; sc += (col(p)==='w'?1:-1)*(VAL[typ(p)]||0); }
+  return sc;
+};
+
+function bestSearch(s, d) {
+  const ms = legals(s);
+  if (!ms.length) return { score: inCheck(s,s.turn) ? (s.turn==='w'?-99999:99999) : 0, move: null };
+  if (d<=0) return { score: evalB(s), move: null };
+  const maxT = s.turn==='w';
+  let bestM = ms[0], bestS = maxT ? -Infinity : Infinity;
+  for (const m of ms) {
+    const r = bestSearch(applyM(s, m), d-1);
+    if (maxT ? r.score > bestS : r.score < bestS) { bestS = r.score; bestM = m; }
+  }
+  return { score: bestS, move: bestM };
 }
 
-render();
+const getD = () => ({ fast:1, std:2, strong:3 }[document.getElementById('preset').value] || 2);
+const cpWin = cp => 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1);
+const calcAcc = (wb, wa) => Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * Math.max(0, wb-wa)) - 3.1669));
+function clsMove(wb, wa, sac) {
+  const l = wb - wa;
+  if (sac && wa >= 55) return "!! Блискучий";
+  if (l <= 1.5) return "★ Найкращий";
+  if (l <= 4.0) return "✓ Відмінний";
+  if (l <= 8.0) return "○ Хороший";
+  if (l <= 15.0) return "?! Неточність";
+  if (l <= 28.0) return "? Помилка";
+  return "?? Зевок";
+}
+const sqN = (r,c) => String.fromCharCode(97+c) + (8-r);
+
+function commitMove(m) {
+  const cur = history[viewIdx].state, side = cur.turn, d = getD();
+  const wb = cpWin(side==='w' ? bestSearch(cur,d).score : -bestSearch(cur,d).score);
+  const p = cur.board[m.fr][m.fc], cap = Boolean(cur.board[m.tr][m.tc]||m.isEp);
+  const next = applyM(cur, m);
+  const wa = cpWin(side==='w' ? bestSearch(next,Math.max(1,d-1)).score : -bestSearch(next,Math.max(1,d-1)).score);
+  const sac = ['n','b','r','q'].includes(typ(p)) && !cap && attacked(next.board,m.tr,m.tc,opp(side));
+  history = history.slice(0, viewIdx+1);
+  history.push({ state:next, label:`${GLYPH[p]||''} ${sqN(m.fr,m.fc)}→${sqN(m.tr,m.tc)}`, verdict:clsMove(wb,wa,sac), acc:calcAcc(wb,wa), side });
+  viewIdx = history.length-1; selected = null; renderAll();
+}
+
+function onSquareClick(r,c) {
+  if (viewIdx !== history.length-1) return;
+  const cur = history[viewIdx].state, p = cur.board[r][c], l = legals(cur);
+  if (selected) {
+    const [sr,sc] = selected;
+    if (sr===r && sc===c) { selected=null; renderBoard(); return; }
+    const hits = l.filter(m=>m.fr===sr&&m.fc===sc&&m.tr===r&&m.tc===c);
+    if (hits.length) { commitMove(hits.find(m=>m.promo==='q')||hits[0]); return; }
+  }
+  if (p && col(p)===cur.turn && l.some(m=>m.fr===r&&m.fc===c)) { selected=[r,c]; renderBoard(); }
+}
+
+function stepMove(d) { const ni=viewIdx+d; if (ni>=0&&ni<history.length){ viewIdx=ni; selected=null; renderAll(); } }
+function flipBoard() { flipped=!flipped; renderBoard(); }
+function newGame() {
+  state = { board: initB(), turn: 'w', castling: {wK:true,wQ:true,bK:true,bQ:true}, ep: null, lastMove: null };
+  history = [{ state: cloneS(state), label: 'Початок', verdict: null, acc: null, side: null }];
+  viewIdx = 0; selected = null; renderAll();
+}
+
+function renderBoard() {
+  const el = document.getElementById('board'); el.innerHTML = '';
+  const cur = history[viewIdx].state, lm = cur.lastMove;
+  for (let vr=0;vr<8;vr++) for (let vc=0;vc<8;vc++) {
+    const r=flipped?7-vr:vr, c=flipped?7-vc:vc, d=document.createElement('div');
+    d.className = 'sq ' + ((r+c)%2===0?'light':'dark');
+    if (lm && ((lm.fr===r&&lm.fc===c)||(lm.tr===r&&lm.tc===c))) d.classList.add('last-move');
+    if (selected && selected[0]===r && selected[1]===c) d.classList.add('sel');
+    const p = cur.board[r][c]; d.textContent = p ? GLYPH[p] : '';
+    d.onclick = () => onSquareClick(r,c); el.appendChild(d);
+  }
+  document.getElementById('turnLabel').textContent = 'Хід: ' + (cur.turn==='w'?'Білі':'Чорні');
+}
+
+function renderStatsAndLog() {
+  const wA = history.filter(h=>h.side==='w'&&typeof h.acc==='number').map(h=>h.acc);
+  const bA = history.filter(h=>h.side==='b'&&typeof h.acc==='number').map(h=>h.acc);
+  document.getElementById('wAcc').textContent = 'Білі: ' + (wA.length?(wA.reduce((a,b)=>a+b,0)/wA.length).toFixed(1):'100.0') + '%';
+  document.getElementById('bAcc').textContent = 'Чорні: ' + (bA.length?(bA.reduce((a,b)=>a+b,0)/bA.length).toFixed(1):'100.0') + '%';
+  const log = document.getElementById('log');
+  if (history.length<=1) { log.innerHTML = 'Зроби хід або завантаж партію з Chess.com.'; return; }
+  log.innerHTML = history.slice(1).map((it,i)=>`<div class="move-line" onclick="viewIdx=${i+1};renderAll();">${i+1}. <b>${it.label}</b> — <b>${it.verdict}</b> (${it.acc.toFixed(1)}%)</div>`).join('');
+}
+
+function renderAll() { renderBoard(); renderStatsAndLog(); }
+
+function matchSan(s, san) {
+  const cs = san.replace(/[+#!?]+$/g,''), ls = legals(s);
+  if (cs==='O-O'||cs==='0-0') return ls.find(m=>m.castle==='K');
+  if (cs==='O-O-O'||cs==='0-0-0') return ls.find(m=>m.castle==='Q');
+  const pm = cs.match(/=([QRBN])$/i), promo = pm ? pm[1].toLowerCase() : null;
+  let body = cs.replace(/=[QRBN]$/i,''), pt = 'p', rest = body;
+  if (/^[KQRBN]/.test(body)) { pt = body[0].toLowerCase(); rest = body.slice(1); }
+  rest = rest.replace(/x/g,'');
+  const dm = rest.match(/([a-h][1-8])$/); if (!dm) return null;
+  const tc = dm[1].charCodeAt(0)-97, tr = 8-parseInt(dm[1][1],10), hint = rest.slice(0,-2);
+  let hf=null, hr=null;
+  for (const ch of hint) { if (ch>='a'&&ch<='h') hf=ch.charCodeAt(0)-97; if (ch>='1'&&ch<='8') hr=8-parseInt(ch,10); }
+  return ls.find(m=>{ const p=s.board[m.fr][m.fc]; return p && typ(p)===pt && m.tr===tr && m.tc===tc && (promo?m.promo===promo:!m.promo) && (hf===null||m.fc===hf) && (hr===null||m.fr===hr); });
+}
+
+function loadPgn(pgn, auto) {
+  newGame();
+  const toks = pgn.replace(/\[[^\]]*\]/g,' ').replace(/\{[^}]*\}/g,' ').replace(/\([^)]*\)/g,' ').replace(/\d+\.(\.\.)?/g,' ').replace(/(1-0|0-1|1\/2-1\/2|\*)/g,' ').trim().split(/\s+/).filter(Boolean);
+  for (const t of toks) {
+    const cur = history[history.length-1].state, m = matchSan(cur,t);
+    if (!m) break;
+    history.push({ state: applyM(cur,m), label: t, verdict: 'Очікує аналізу', acc: 100, side: cur.turn });
+  }
+  viewIdx = history.length-1; renderAll();
+  if (auto) analyzeCurrentGame();
+}
+
+function analyzeCurrentGame() {
+  if (history.length<=1) return;
+  const d = getD();
+  for (let i=1;i<history.length;i++) {
+    const ps=history[i-1].state, cs=history[i].state, side=ps.turn;
+    const wb=cpWin(side==='w'?bestSearch(ps,d).score:-bestSearch(ps,d).score);
+    const wa=cpWin(side==='w'?bestSearch(cs,Math.max(1,d-1)).score:-bestSearch(cs,Math.max(1,d-1)).score);
+    const lm=cs.lastMove, sac=lm&&lm.piece&&['n','b','r','q'].includes(typ(lm.piece))&&!lm.captured&&attacked(cs.board,lm.tr,lm.tc,opp(side));
+    history[i].verdict=clsMove(wb,wa,sac); history[i].acc=calcAcc(wb,wa);
+  }
+  renderStatsAndLog();
+}
+
+async function searchChessCom() {
+  const u = document.getElementById('ccUser').value.trim().toLowerCase(), st = document.getElementById('ccStatus'), list = document.getElementById('gamesList');
+  list.innerHTML = '';
+  if (!u) { st.textContent = 'Введи нікнейм на Chess.com.'; return; }
+  st.textContent = 'Шукаю партії...';
+  try {
+    const r1 = await fetch(`https://api.chess.com/pub/player/${encodeURIComponent(u)}/games/archives`);
+    if (!r1.ok) { st.textContent = 'Гравця не знайдено.'; return; }
+    const arch = (await r1.json()).archives || [];
+    if (!arch.length) { st.textContent = 'Партій немає.'; return; }
+    let url = arch[arch.length-1];
+    const mv = document.getElementById('ccMonth').value;
+    if (mv) { const [y,m] = mv.split('-'); const f = arch.find(x=>x.endsWith(`/${y}/${m}`)); if (f) url = f; }
+    loadedGames = ((await (await fetch(url)).json()).games || []).slice().reverse().slice(0,15);
+    if (!loadedGames.length) { st.textContent = 'За цей місяць партій немає.'; return; }
+    st.textContent = `Знайдено ${loadedGames.length} партій:`;
+    loadedGames.forEach((g,idx)=>{
+      const d=document.createElement('div'); d.className='game-item';
+      d.innerHTML=`<div><b>${g.white?.username||'?'}</b> vs <b>${g.black?.username||'?'}</b> <span class="muted">(${g.time_class||''})</span></div><button onclick="openCc(${idx})">Аналіз</button>`;
+      list.appendChild(d);
+    });
+  } catch (e) { st.textContent = 'Помилка: ' + e.message; }
+}
+
+function openCc(idx) { const g=loadedGames[idx]; if (g && g.pgn) loadPgn(g.pgn, true); }
+(function(){ const n=new Date(); document.getElementById('ccMonth').value=n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0'); })();
+renderAll();
 </script>
 </body>
 </html>

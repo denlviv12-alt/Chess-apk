@@ -1,25 +1,15 @@
-plugins {
-    id 'com.android.application'
-}
-
+plugins { id 'com.android.application' }
 android {
     namespace 'com.example.chessapp'
     compileSdk 34
-
     defaultConfig {
         applicationId "com.example.chessapp"
         minSdk 24
         targetSdk 34
         versionCode 1
-        versionName "1.0"
+        versionName "2.0"
     }
-
-    buildTypes {
-        release {
-            minifyEnabled false
-        }
-    }
-
+    buildTypes { release { minifyEnabled false } }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
